@@ -1,0 +1,1225 @@
+ <!DOCTYPE html>
+<html>
+<head>
+	<!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-PQT74WR57W"></script>
+	<script>
+		  window.dataLayer = window.dataLayer || [];
+		  function gtag(){dataLayer.push(arguments);}
+		  gtag('js', new Date());
+
+		  gtag('config', 'G-PQT74WR57W');
+	</script>
+
+	<title>Logic Navigator - Logic Webview</title>
+	<style>
+		/* Set up the two-column layout */
+		body {
+			background-color: #c6c5e9;
+			margin: 0;
+		}
+
+		.row {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.top-pane {
+			width: 100%;
+			padding: 5px;
+			background-color: #dddddd;
+			box-sizing: border-box;
+		}
+
+
+		#myCanvas {
+			display: block;
+			width: 100%;
+		}
+
+
+		#topText {
+			width: 100%;
+			height: 100px;
+			resize: vertical;
+			font-family: Consolas, monospace;
+			box-sizing: border-box;
+		}
+
+		/* Style the left column */
+		.left-column {
+			
+			width: 200px;
+			/*flex: 30%;
+			max-width: 30%;*/
+			padding: 10px;
+			background-color: #ff0000;
+		}
+
+		/* Style the unordered list */
+		ul {
+			list-style-type: none;
+			margin: 0;
+			padding: 0;
+		}
+
+		/* Style the list items */
+		li a {
+			display: block;
+			color: #000;
+			padding: 8px 16px;
+			text-decoration: none;
+		}
+
+		/* Change the background color of the active link */
+		li a.active {
+			background-color: #4CAF50;
+			color: white;
+		}
+
+		/* Style the right column */
+		.right-column {
+			flex: 1;
+			padding: 0;
+			background-color: #fff;
+		}
+
+		/* Style the canvas */
+		canvas {
+			border: 1px solid #000;
+		}
+
+		input {
+			position: relative;
+		}
+
+		input:hover::before {
+			content: attr(title);
+			position: absolute;
+			top: 100%;
+			left: 50%;
+			transform: translate(-50%, 5px);
+			padding: 5px;
+			background-color: #333;
+			color: #fff;
+			border-radius: 5px;
+			white-space: nowrap;
+		}
+	</style>
+</head>
+<body>
+		<div style="color: rgb(9, 3, 22); font-size: 60px;">
+		Logic Visualizer</div>
+
+	<div style="color: rgb(6, 6, 250); font-size: 16px;">
+		Type or paste your equation here, For example "ASSIGN A*B*(C+D) TO E;" or simply "A*B*(C+D)"</div>
+
+	<div class="top-pane">
+		<textarea id="equationText"
+				rows="6"
+				spellcheck="false"
+				style="
+					width:95%;
+					font-family:Consolas, monospace;
+					font-size:14px;
+					resize:vertical;
+					white-space:pre;
+				"
+				placeholder="ASSIGN A*B*(C+D) TO OUTPUT;"></textarea>
+
+				<button onclick="drawEquation()">Draw Ladder</button>
+		<br><br>		
+	</div>
+		
+	
+
+
+    <div class="row" style="font-family: Arial, sans-serif;">
+		<div class="right-column">
+			<canvas id="myCanvas"> </canvas>
+		</div>
+	</div>
+	
+	<script>
+		//<canvas id="myCanvas" width="400" height="400"></canvas>
+		const canvas = document.getElementById("myCanvas");
+		const ctx = canvas.getContext("2d");
+
+
+
+		const rightColumn = document.querySelector('.right-column');
+
+		canvas.width = rightColumn.clientWidth;
+		canvas.height = window.innerHeight - 170;
+
+		
+		var scale = 1;
+    	var panX = 0;
+    	var panY = 0;
+		var moved = false;
+		let currentrung = "";
+		let currentlyrendering = false;
+		var breadcrumbs = Array();
+		var bccurrent = -1;
+
+		var tx = 0;
+		var ty = 0;
+		var target = "";
+		var rungnumber = 0;	
+		var showLinksArray = Array();
+		const linksDictionary = {};
+
+		var cyclescount = 0;
+		var numberselected = 0;
+
+		window.addEventListener("resize", function() {
+				canvas.width = rightColumn.clientWidth;
+				canvas.height = window.innerHeight - 70;
+				document.getElementById('Rungchoose').size = canvas.height/18; 				
+				drawrungs(); // call your draw function to update the canvas				
+				});
+
+		ctx.fillStyle = "black";
+		let interlocking = new Array();
+		let uinterlocking = new Array();
+		let rungnames = new Array();
+		const rungDictionary = {};
+		
+
+		canvas.addEventListener("wheel", function(event) {
+				event.preventDefault();
+				var delta = Math.max(-1, Math.min(1, (event.wheelDelta || -event.detail)));
+				var zoom = Math.exp(delta * 0.1);
+				var x = event.offsetX / canvas.width;
+				var y = event.offsetY / canvas.height;
+				let oldscale = scale;
+				scale *= zoom;
+				panX -= (event.offsetY*0.5/oldscale)*(1-(oldscale/scale)); //x * (1 / scale) * (1 - zoom);
+				panY -= (event.offsetX*0.5/oldscale)*(1-(oldscale/scale)); //y * (1 / scale) * (1 - zoom);	
+				drawrungs();				
+				});
+
+		canvas.addEventListener("mousedown", function(event) {
+			var lastX = event.clientX;
+			var lastY = event.clientY;
+			moved = false;
+			canvas.addEventListener("mousemove", mousemove);
+			canvas.addEventListener("mouseup", mouseup);
+			
+			function mousemove(event) {
+				panX += (event.clientX - lastX);
+				panY += (event.clientY - lastY);
+				lastX = event.clientX;
+				lastY = event.clientY;
+				moved = true;
+				drawrungs();
+			}
+			
+			function mouseup(event) {
+				canvas.removeEventListener("mousemove", mousemove);
+				canvas.removeEventListener("mouseup", mouseup);
+				drawrungs();
+			}
+		});
+
+		canvas.addEventListener("click", function(event) {
+			
+			let ex = event.offsetX;
+			let ey = event.offsetY;
+
+			ex = ex - panX;  // Allow for pan
+			ey = ey - panY;
+
+			ex = ex /scale; // Allow for scale
+			ey = ey /scale;
+			
+			tx = Math.floor((ex)/100);  // Get contact coordinates
+			ty = Math.floor((ey)/70);
+			tyt = Math.floor((ey-70)/10);  // distance between links 
+
+			let xmax = -1;
+
+			let clrung = "";
+			for (let j = 0; j < interlocking[rungnumber].length; j++)  
+			{		
+				let ct = interlocking[rungnumber][j];
+				if(ty == ct.x)
+					if(tx == ct.y)							
+						clrung = ct.name; // The contact that was clicked on
+				if(xmax < ct.y)
+					xmax = ct.y;  // Get how wide the rung is, to work out where to draw the links
+			}
+			if((showLinksArray.length != 0) && (tx > xmax))	// Show other rungs where this rung is used
+				if((tyt >= 0) && (tyt < showLinksArray.length))
+				{
+					let selectedLink = showLinksArray[tyt].replace(' - {as a back contact}','')
+					if(selectedLink != currentrung)
+						clrung = selectedLink;  // The name of the link that was clicked on
+				}
+			target = clrung;
+			
+			let isinput = true;
+			for (let i = 0; i < interlocking.length; i++)   // Note: this function could be sped up using a dictionary data structure					
+				if(rungnames[i] == clrung)
+				{
+					isinput = false; // Clicked rung was not an input, other wise assume it was
+					rungnumber = i;  // Work out the number of the rung
+				}
+
+			if((clrung != "") && !isinput)			
+				currentrung = clrung;
+			if(!moved && !isinput)
+			{	
+				showLinksArray.length = 0;				
+				showLinksArray = linksDictionary[clrung].slice();
+				dobreadcrumbs();
+				drawrungs();
+			}
+		});
+
+		function parseCodeWithComments(input) 
+		{
+			let output = '';
+			let inBlockComment = false;
+			let inLineComment = false;
+			let inAltBlockComment = false;
+			let currentLine = '';
+			let i = 0;
+
+			while (i < input.length) {
+				const currentChar = input[i];
+				const nextChar = input[i + 1] || '';
+
+				// Check for comment starts only if not already in any comment
+				if (!inBlockComment && !inLineComment && !inAltBlockComment) {
+				// Check for standard block comment start /*
+				if (currentChar === '/' && nextChar === '*') {
+					inBlockComment = true;
+					i += 2;
+					continue;
+				}
+				// Check for line comment start //
+				else if (currentChar === '/' && nextChar === '/') {
+					inLineComment = true;
+					i += 2;
+					continue;
+				}
+				// Check for alternative block comment start %
+				else if (currentChar === '%') {
+					inAltBlockComment = true;
+					i += 1;
+					continue;
+				}
+				}
+
+				// Check for comment endings if in those comment modes
+				if (inBlockComment && currentChar === '*' && nextChar === '/') {
+				inBlockComment = false;
+				i += 2;
+				continue;
+				}
+				else if (inAltBlockComment && currentChar === '\\') {
+				inAltBlockComment = false;
+				i += 1;
+				continue;
+				}
+
+				// Handle newlines (end line comments)
+				if (currentChar === '\n') {
+				inLineComment = false;
+				}
+
+				// Only add to output if not in any comment
+				if (!inBlockComment && !inLineComment && !inAltBlockComment) {
+					output += currentChar;
+				} else {
+					// Preserve spacing while stripping comments
+					if (currentChar === '\n' || currentChar === '\r')
+						output += currentChar;
+					else
+						output += ' ';
+				}
+
+				i++;
+			}
+			return output;
+		}
+
+		function drawEquation(partial = false)
+		{
+			// Clear previous rung
+			interlocking.length = 0;
+			uinterlocking.length = 0;
+			rungnames.length = 0;
+
+			let text = document.getElementById("equationText").value.trim();
+
+			// Remove comments
+			text = parseCodeWithComments(text);
+
+			// Convert CR/LF to spaces
+			text = text.replace(/[\r\n]+/g, " ");
+
+			// Collapse multiple spaces/tabs into one
+			text = text.replace(/\s+/g, " ").trim();
+
+			if (partial)
+			{
+				text = makePartialEquationValid(text);
+			}
+
+			if (text == "")
+				return;
+
+			let expression;
+			let coilname;
+
+			if (text.toUpperCase().startsWith("ASSIGN"))
+			{
+				expression = extractExpression(text);
+				coilname = extractCoil(text);
+
+				if (!expression) expression = "TEMP";
+				if (!coilname) coilname = "OUTPUT";
+			}
+			else
+			{
+				expression = text.replace(/\s+/g,"");
+				coilname = "OUTPUT";
+			}
+
+			let runglist = [];
+
+			ParseML2Rung(runglist, expression, 0);
+
+			let coil = [];
+			coil.push(
+				MakeContact(
+					coilname,
+					1,
+					1,
+					false,
+					false,
+					true,
+					"Coil",
+					false));
+
+			AndRungs(runglist, coil);
+
+			let current = [];
+
+			for (let j=0; j<runglist.length; j++)
+			{
+				let r = runglist[j];
+
+				let ltype="";
+
+				switch(r.typeOfCell)
+				{
+					case "Empty":
+						ltype="EMPTY";
+						break;
+
+					case "Vertical Shunt":
+						ltype="VERTICAL_SHUNT";
+						break;
+
+					case "Horizontal Shunt":
+						ltype="HORIZONTAL_SHUNT";
+						break;
+
+					case "Coil":
+						ltype="COIL";
+						break;
+
+					case "Contact":
+						ltype=r.NormallyClosed ?
+							"NORMALLY_CLOSED" :
+							"NORMALLY_OPEN";
+						break;
+				}
+
+				let top=r.topLink;
+				let bottom=r.bottomLink;
+
+				if(r.y==1)
+				{
+					top=true;
+					bottom=true;
+				}
+
+				current.push(
+					new Contact(
+						r.x,
+						r.y,
+						ltype,
+						r.name,
+						top,
+						bottom,
+						r.leftLink));
+			}
+
+			interlocking.push(current);
+
+			rungnames.push(coilname);
+
+			rungDictionary[coilname]=0;
+
+			linksDictionary[coilname]=[];
+
+			rungnumber=0;
+
+			currentrung=coilname;
+
+			showLinksArray=[];
+
+			scale=1;
+			panX=0;
+			panY=0;
+
+			drawrung();
+		}
+
+
+		function dobreadcrumbs()
+		{
+			if(bccurrent < breadcrumbs.length-1)									
+			{			
+				let bcl = breadcrumbs.length;
+				for (let i = 0; i < bcl - bccurrent - 1; i++) 								
+					breadcrumbs.pop();									
+				bccurrent = breadcrumbs.length - 1;
+			}	
+			if(breadcrumbs[breadcrumbs.length-1] != rungnumber)
+			{
+				breadcrumbs.push(rungnumber);				
+				bccurrent += 1;
+			}	
+		}
+
+
+		function Item(id, speaker, country) {
+			this.id = id;
+			this.speaker = speaker;
+			this.country = country;}
+
+			
+		function Contact(x,y,ltype,name,top,bottom,left) 
+		{
+			this.x = parseInt(x);
+			this.y = parseInt(y);			
+			this.ltype = ltype;
+			this.name = name;
+			this.top = top;
+			this.bottom = bottom;
+			this.left = left;
+		}
+
+
+		function extractExpression(str) 
+		{
+			// AI query
+			// in javascript, I have a string of the form "ASSIGN A * B * C + D TO E;", 
+			// I would like a function to extract everything after ASSIGN and before TO, 
+			// and remove the spaces, so for this one "A*B*C+D" would be outputted
+
+			// Match text between 'ASSIGN' and 'TO' (non-greedy), capturing group 1
+			const match = str.match(/ASSIGN\s+(.+?)\s+TO/i);
+			if (match && match[1]) {
+				// Remove all spaces from the captured group
+				return match[1].replace(/\s+/g, '');
+			}
+			return null; // or throw an error, depending on your needs
+		}
+
+		function extractCoil(str) 
+		{
+			// AI query
+			// in javascript, I have a string of the form "ASSIGN A * B * C + D TO E;",
+            // I would like a function to extract everything after TO,
+            // and remove the spaces, so for this one "E" would be outputted
+
+			// Split by 'TO' and take the part after
+			let afterTO = str.split('TO')[1];
+			if (!afterTO) {
+				return ''; // If 'TO' not found, return empty string
+			}
+			// Remove spaces, semicolons, and trim
+			return afterTO.replace(/[\s;]/g, '');
+		}
+
+
+		//////////////////////////////////////////////////////////////
+		// AI conversion from C# to javascript
+		//
+		//  This code reads in a boolean expression and converts to a ladder logic data structure.
+		//  i.e. the data structure has x and Y coordinatest of each contacts, lefts links, top links etc.
+		//
+		//
+
+		// Usage example
+		// let rung = [];
+		// ParseML2Rung(rung, "A*B+C", 0);
+		// console.log(rung); // rung now holds the parsed logic grid
+
+
+		// Auxiliary classes
+
+		
+		class Contactstruct 
+		{
+			constructor(
+			{
+				name = "",
+				rungindex = -1,
+				inputindex = -1,
+				x = 0,
+				y = 0,
+				typeOfCell = "", // Contact, Coil, Horizontal Shunt, Vertical Shunt, Empty cell, End Contact
+				NormallyClosed = false,
+				topLink = false,
+				topLinkindex = -1,
+				bottomLink = false,
+				bottomLinkindex = -1,
+				leftLink = false,
+				leftLinkindex = -1,
+				rightLinkindex = -1,
+				live = false,
+			} = {}) 
+			{
+				this.name = name;
+				this.rungindex = rungindex;
+				this.inputindex = inputindex;
+				this.x = x;
+				this.y = y;
+				this.typeOfCell = typeOfCell;
+				this.NormallyClosed = NormallyClosed;
+				this.topLink = topLink;
+				this.topLinkindex = topLinkindex;
+				this.bottomLink = bottomLink;
+				this.bottomLinkindex = bottomLinkindex;
+				this.leftLink = leftLink;
+				this.leftLinkindex = leftLinkindex;
+				this.rightLinkindex = rightLinkindex;
+				this.live = live;
+			}
+		}		
+		
+		class Rung 
+		{
+			constructor() 
+			{
+				this.Contacts = [];
+			}
+		}
+		
+
+		// Main Functions
+		function ParseML2Rung(rung, RungLogic, linenum) 
+		{
+			GetOredfactors(rung, RungLogic);
+		}
+
+		function GetOredfactors(rung1, RungLogic) 
+		{
+			let factors = GetFactors(RungLogic, "+");
+			let rung2 = [];
+			for (let i = 1; i < factors + 1; i++) {
+				GetAndedTokens(rung2, GetFactorString(RungLogic, i, "+"));
+				GlueLogic(rung1, "+", rung2);
+				rung2.length = 0;
+			}
+		}
+
+		function GetFactors(RungLogic, operand) 
+		{
+			let counter = 0, startbrackets = 0, endbrackets = 0, factors = 0;
+			while (counter < RungLogic.length) {
+				if (RungLogic[counter] === "(") startbrackets++;
+				if (RungLogic[counter] === ")") endbrackets++;
+				if ((startbrackets === endbrackets) && (RungLogic[counter] === operand))
+					factors++;
+				counter++;
+			}
+			return factors + 1;
+		}
+
+		function GetFactorString(RungLogic, i, operand) 
+		{
+			let counter = 0, startbrackets = 0, endbrackets = 0, operandsFound = 0;
+			let startpoint = 0, endpoint = 0;
+			while (counter < RungLogic.length) {
+				if (RungLogic[counter] === "(") startbrackets++;
+				if (RungLogic[counter] === ")") endbrackets++;
+				if ((startbrackets === endbrackets) && (RungLogic[counter] === operand)) {
+					operandsFound++;
+					if (operandsFound === i - 1) startpoint = counter + 1;
+					if (operandsFound === i) endpoint = counter;
+				}
+				counter++;
+			}
+			let outputstring = "";
+			if (endpoint === 0) outputstring = RungLogic.substring(startpoint);
+			else 
+			//	outputstring = RungLogic.substring(startpoint, endpoint - startpoint);
+				outputstring = RungLogic.substring(startpoint, endpoint);
+			
+			return outputstring;
+		}
+
+		//
+		// Assumes no ORs in the string!
+		//
+		function GetAndedTokens(rung1, RungLogic) 
+		{
+			let factors = GetFactors(RungLogic, "*");
+			let rung2 = [];
+			for (let i = 1; i < factors + 1; i++) {
+				let factorString = GetFactorString(RungLogic, i, "*");
+				if (factorString.startsWith("(")) {
+					GetOredfactors(rung2, factorString.substring(1, factorString.length - 1));
+					GlueLogic(rung1, "*", rung2);
+					rung2.length = 0;
+				} else {
+					rung2.push(MakeContact(GetTokens(factorString), 1, 1, false, false, false, "Contact", false));
+					GlueLogic(rung1, "*", rung2);
+					rung2.length = 0;
+				}
+			}
+		}
+			
+
+		function GetTokens(RungLogic) 
+		{
+			let index = 0, token = "";
+			let foundOperator = false;
+			while (!foundOperator && index < RungLogic.length) {
+				let element = RungLogic[index];
+				if ((element >= '0' && element <= '9') ||
+					(element >= 'a' && element <= 'z') ||
+					(element >= 'A' && element <= 'Z') ||
+					element === '$' ||
+					element === '-' ||
+					element === '{' ||
+					element === '}' ||
+					element === '_' ||
+					element === '/' ||
+					element === '~' ||
+					element === '.')
+					token += element;
+				else
+					foundOperator = true;
+				index++;
+			}
+			return token;
+		}
+
+		function GlueLogic(rung1, operand, rung2) 
+		{
+			if (operand === "+") OrRungs(rung1, rung2);
+			if (operand === "*") AndRungs(rung1, rung2);
+		}
+
+		function OrRungs(rung1, rung2) 
+		{
+			let sizediff = 0;
+			let rung1height = GetHeight(rung1);
+			let rung2width = GetWidth(rung2);
+			let rung1width = GetWidth(rung1);
+			let rung1heightFirstRow = GetHeightFirstRow(rung1);
+			let lastContact = GetLastContact(rung1);
+
+			sizediff = rung1width - rung2width;
+			if ((-sizediff > 0) && (rung1height > 0)) {
+				for (let i = 0; i < -sizediff; i++) {
+					let rungtemp = [];
+					rungtemp.push(MakeContact("", 1, 1, false, false, true, "Horizontal Shunt", false));
+					AndRungs(rung1, rungtemp);
+				}
+			}
+			if ((sizediff > 0) && (rung1height > 0)) {
+				for (let i = 0; i < sizediff; i++) {
+					let rungtemp = [];
+					rungtemp.push(MakeContact("", 1, 1, false, false, true, "Horizontal Shunt", false));
+					AndRungs(rung2, rungtemp);
+				}
+			}
+			for (let j = 0; j < rung2.length; j++) {
+				let contactPointer = rung2[j];
+				if ((rung1height > 0) && (contactPointer.x === 1) && (contactPointer.y === 1)) {
+					rung1.push(MakeContact(contactPointer.name, contactPointer.x + rung1height, contactPointer.y,
+						true, contactPointer.bottomLink, contactPointer.leftLink, contactPointer.typeOfCell, contactPointer.NormallyClosed));
+				} else {
+					rung1.push(MakeContact(contactPointer.name, contactPointer.x + rung1height, contactPointer.y,
+						contactPointer.topLink, contactPointer.bottomLink, contactPointer.leftLink, contactPointer.typeOfCell, contactPointer.NormallyClosed));
+				}
+			}
+
+			if (rung1heightFirstRow !== rung1height) {
+				for (let i = 0; i < rung1height - rung1heightFirstRow; i++) {
+					rung1.push(MakeContact("", rung1heightFirstRow + 1 + i, 1, true, true, false, "Empty", false));
+				}
+			}
+		}
+
+		function AndRungs(rung1, rung2) 
+		{
+			let rung1width = GetWidth(rung1);
+			let rung1Height = GetHeight(rung1);
+			let rung1heightLastRow = GetHeightLastRow(rung1);
+			let rung2heightFirstRow = GetHeightFirstRow(rung2);
+			let rungtemp = [];
+			AddRungs(rungtemp, rung1); // Save a copy of rung1
+			for (let j = 0; j < rung2.length; j++) {
+				let contactPointer = Object.assign({}, rung2[j]); // copy!
+				if (rung1Height > 0) {
+					if (contactPointer.y === 1) {
+						if (rung2heightFirstRow < rung1heightLastRow) contactPointer.bottomLink = true;
+						if (contactPointer.x < rung2heightFirstRow) contactPointer.bottomLink = true;
+						if ((contactPointer.x == 1) || CheckForLeftLink(rungtemp, contactPointer.x)) contactPointer.leftLink = true;
+						if (contactPointer.x > 1) contactPointer.topLink = true;
+					}
+				}
+				rung1.push(MakeContact(contactPointer.name, contactPointer.x, contactPointer.y + rung1width,
+					contactPointer.topLink, contactPointer.bottomLink, contactPointer.leftLink,
+					contactPointer.typeOfCell, contactPointer.NormallyClosed));
+			}
+			if ((rung1Height > 0) && (rung1heightLastRow > rung2heightFirstRow)) {
+				for (let i = 1; i < rung1heightLastRow - rung2heightFirstRow; i++) {
+					rung1.push(MakeContact("", i + rung2heightFirstRow, rung1width + 1,
+						true, true, CheckForLeftLink(rungtemp, i + rung2heightFirstRow), "Empty", false));
+				}
+				rung1.push(MakeContact("", rung1heightLastRow, rung1width + 1,
+					true, false, true, "Empty", false));
+			}
+		}
+			
+		function AddRungs(rungDst, rungSrc) 
+		{
+			rungSrc.forEach(r => rungDst.push(Object.assign({}, r)));
+		}
+
+		// Utility functions for "rung" arrays
+		function GetWidth(rung) 
+		{
+			let maxWidth = 0;
+			rung.forEach(contactPointer => {
+				if (maxWidth < contactPointer.y)
+					maxWidth = contactPointer.y;
+			});
+			return maxWidth;
+		}
+
+		function GetHeight(rung) 
+		{
+			let maxHeight = 0;
+			rung.forEach(contactPointer => {
+				if (maxHeight < contactPointer.x)
+					maxHeight = contactPointer.x;
+			});
+			return maxHeight;
+		}
+
+		function GetHeightFirstRow(rung) 
+		{
+			let maxHeight = 0;
+			rung.forEach(contactPointer => {
+				if (contactPointer.y === 1) {
+					if (maxHeight < contactPointer.x)
+						maxHeight = contactPointer.x;
+				}
+			});
+			return maxHeight;
+		}
+
+		function GetHeightLastRow(rung) 
+		{
+			let maxHeight = 0;
+			let rungWidth = GetWidth(rung);
+			rung.forEach(contactPointer => {
+				if ((contactPointer.y === rungWidth) && (contactPointer.typeOfCell !== "Empty") &&
+					(contactPointer.typeOfCell !== "Vertical Shunt")) {
+					if (maxHeight < contactPointer.x)
+						maxHeight = contactPointer.x;
+				}
+			});
+			return maxHeight;
+		}
+
+		function GetLastContact(rung) 
+		{
+			let height = GetHeight(rung);
+			let lastContact = 0;
+			rung.forEach(contactPointer => {
+				if ((contactPointer.x === height) && (contactPointer.typeOfCell === "Contact")) {
+					if (lastContact < contactPointer.y)
+						lastContact = contactPointer.y;
+				}
+			});
+			return lastContact;
+		}
+
+		function MakeContact(name, x, y, toplink, bottomLink, leftlink, typeCell, normallyClosed) 
+		{
+			let contact = new Contactstruct();
+			contact.NormallyClosed = normallyClosed;
+			if (name.length < 1) contact.name = "";
+			else {
+				contact.NormallyClosed = normallyClosed;
+				if (name.startsWith("~")) contact.name = name.substring(1);
+				else contact.name = name;
+				if (name.startsWith("~")) contact.NormallyClosed = true;
+			}
+			contact.x = x;
+			contact.y = y;
+			contact.typeOfCell = typeCell;
+			contact.inputindex = -1;
+			contact.rungindex = -1;
+			contact.topLinkindex = -1;
+			contact.bottomLinkindex = -1;
+			contact.leftLinkindex = -1;
+			contact.rightLinkindex = -1;
+			contact.leftLink = leftlink;
+			contact.topLink = toplink;
+			contact.bottomLink = bottomLink;
+			return contact;
+		}
+
+		function CheckForLeftLink(rung, x) 
+		{
+			let width = GetWidth(rung);
+			for (let contactPointer of rung) {
+				if ((contactPointer.x === x) && (contactPointer.y === width) &&
+					(contactPointer.typeOfCell !== "Empty") && (contactPointer.typeOfCell !== "Vertical Shunt"))
+					return true;
+			}
+			return false;
+		}
+			
+
+		///////////////////////////////////////////////////////////////////////////////////
+
+
+
+
+
+		const mytextbox = document.getElementById("wildcard");
+
+		if (mytextbox)
+		{
+			mytextbox.addEventListener("input", function()
+			{
+				this.value = this.value.toUpperCase();
+			});
+		}
+
+		function matchWildcards() 
+		{
+			wipeselections();
+			const dosWildcard = "*" + document.getElementById("wildcard").value + "*";			
+			const regex = globStringToRegex(dosWildcard);
+			const matches = rungnames.filter(str => regex.test(str));
+			for (let i = 0; i < matches.length; i++)  			 
+				createButton(matches[i]);			
+		}
+
+
+		function globStringToRegex(str) {
+				return new RegExp(preg_quote(str).replace(/\\\*/g, '.*').replace(/\\\?/g, '.'), 'g');
+			}
+
+		function preg_quote (str, delimiter) {
+			// http://kevin.vanzonneveld.net
+			// +   original by: booeyOH
+			// +   improved by: Ates Goral (http://magnetiq.com)
+			// +   improved by: Kevin van Zonneveld (http://kevin.vanzonneveld.net)
+			// +   bugfixed by: Onno Marsman
+			// +   improved by: Brett Zamir (http://brett-zamir.me)
+			// *     example 1: preg_quote("$40");
+			// *     returns 1: '\$40'
+			// *     example 2: preg_quote("*RRRING* Hello?");
+			// *     returns 2: '\*RRRING\* Hello\?'
+			// *     example 3: preg_quote("\\.+*?[^]$(){}=!<>|:");
+			// *     returns 3: '\\\.\+\*\?\[\^\]\$\(\)\{\}\=\!\<\>\|\:'
+			return (str + '').replace(new RegExp('[.\\\\+*?\\[\\^\\]$(){}=!<>|:\\' + (delimiter || '') + '-]', 'g'), '\\$&');
+		}
+
+
+		function dosWildcardToRegex(dosWildcard) 
+		{
+			let regexString = dosWildcard
+				.replace(/([.*+?^=!:${}()|[\]/\\])/g, '\\$1')
+				.replace(/\*/g, '.*')
+				.replace(/\?/g, '.');
+			return new RegExp(`^${regexString}$`, 'i');
+		}
+
+		function wipeselections()
+		{
+			const select = document.getElementById("Rungchoose");
+			while (select.firstChild) {
+				select.removeChild(select.firstChild);
+			}
+		}
+
+
+		function createButton(name) 
+		{
+			// Select Box
+			var select = document.getElementById("Rungchoose")
+			      
+			// Create new option element
+			var option = document.createElement("option");
+			option.text = name;
+			option.value = name;
+			
+			// Add new option to select element
+			select.appendChild(option);
+			
+
+			select.addEventListener(
+				"click",
+				() => {							
+					if (numberselected != select.options[select.selectedIndex].value)
+					{
+						scale = 1;
+						panX = 0;
+						panY = 0;			
+						showLinksArray.length = 0;
+						rungnumber = rungDictionary[select.options[select.selectedIndex].value];
+						currentrung = rungnames[rungnumber];							
+						showLinksArray = linksDictionary[currentrung].slice();
+						dobreadcrumbs();
+						drawrungs();
+						cyclescount++;
+						numberselected = select.options[select.selectedIndex].value;
+					}
+				}
+			);
+		}
+
+		function drawrungs()
+		{
+			drawrung()
+		}
+
+
+		function drawrung()
+		{
+
+
+
+
+
+				numberselected = -1;
+				currentlyrendering = true;
+				// Clear canvas
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, canvas.width, canvas.height);
+				
+				// Set transformation matrix
+				ctx.setTransform(scale, 0, 0, scale, panX, panY);
+
+				let name = currentrung;				
+				ctx.lineWidth = 1;					
+				let renders = 0;
+
+				ctx.font = "10px Arial";	
+				/*ctx.fillText("event.offsetX " + event.offsetX, 20, 40);
+				ctx.fillText("event.offsetY " + event.offsetY, 20, 60);
+				ctx.fillText("panX " + Number(panX).toFixed(2), 20, 80);
+				ctx.fillText("panY " + Number(panY).toFixed(2), 20, 100);
+				ctx.fillText("scale " + Number(scale).toFixed(2), 20, 120);
+				ctx.fillText("tx " + Number(tx).toFixed(2), 20, 140);
+				ctx.fillText("ty " + Number(ty).toFixed(2), 20, 160);
+				ctx.fillText("clrung " + target, 20, 180);
+				ctx.fillText("rungnumber " + rungnumber, 20, 200);*/
+
+				let breadcrumbstring = "";
+				for (let i = 0; i < breadcrumbs.length; i++)  // Draw breadcrumb trail
+				{				
+					let currentb = "";
+					let next = "";
+					if(i != breadcrumbs.length-1)	next = " -> ";
+					if(i == bccurrent) currentb = "*";		
+					let crumb = currentb + rungnames[breadcrumbs[i]] + next;
+					if(ctx.measureText(crumb).width > 70.5)  // For large contact names make the font smaller
+						ctx.font = "8px Arial";	
+					else ctx.font = "10px Arial";
+					ctx.fillText(crumb, 120 + 100*i, 20);	
+				}
+				//ctx.fillText(breadcrumbstring, 20, 20);				
+				ctx.beginPath();
+
+				for (let j = 0; j < interlocking[rungnumber].length; j++)  
+				{		
+					renders += 1;	
+					ctx.font = "10px Arial";	
+					let ct = interlocking[rungnumber][j];							
+					let cx = ct.x;
+					let cy = ct.y;
+					if(ct.name != "")  // For each contact draw a rectangle, Light green if the contact is a rung,
+										// Blue if it is an input, (green contacts can be clicked on to open them)
+					{
+						if(!rungnames.includes(ct.name))														
+							ctx.fillStyle = "#DDEFF4";													
+						else							
+							ctx.fillStyle = "#E0FAD3";																				
+						ctx.fillRect(30+100*cy,5+70*cx,30,30);
+						ctx.stroke();
+						ctx.fillStyle = "black";	
+					}
+					if(ctx.measureText(ct.name).width > 70.5)  // For large contact names make th font smaller
+						ctx.font = "8px Arial";
+					ctx.fillText(ct.name, 45 + 100*cy - (ctx.measureText(ct.name).width)/2, 70*cx);
+					if(ct.left)	// 
+					{
+						ctx.moveTo(100*cy + 0, 70*cx + 20);
+						ctx.lineTo(100*cy + 10, 70*cx + 20);
+					}
+					if(ct.bottom)	
+					{
+						ctx.moveTo(100*cy + 10, 70*cx + 20);
+						ctx.lineTo(100*cy + 10, 70*cx + 70);
+					}
+					if(ct.top)	
+					{
+						ctx.moveTo(100*cy + 10, 70*cx + 0);
+						ctx.lineTo(100*cy + 10, 70*cx + 20);
+					}
+					if(ct.name != "")
+					{
+						if(ct.ltype != "COIL")	// Draw Contact (not the coil)
+						{
+							ctx.moveTo(100*cy + 10, 70*cx + 20);
+							ctx.lineTo(100*cy + 40, 70*cx + 20);
+
+							ctx.moveTo(100*cy + 37, 70*cx + 7);
+							ctx.lineTo(100*cy + 40, 70*cx + 7);
+							ctx.lineTo(100*cy + 40, 70*cx + 33);
+							ctx.lineTo(100*cy + 37, 70*cx + 33);
+
+							ctx.moveTo(100*cy + 53, 70*cx + 7);									
+							ctx.lineTo(100*cy + 50, 70*cx + 7);
+							ctx.lineTo(100*cy + 50, 70*cx + 33);
+							ctx.lineTo(100*cy + 53, 70*cx + 33);
+							
+							ctx.moveTo(100*cy + 50, 70*cx + 20);
+							ctx.lineTo(100*cy + 100, 70*cx + 20);
+
+							if(ct.ltype == "NORMALLY_CLOSED") // Draw the Back contact
+							{	
+								ctx.strokeStyle = "red";	
+								ctx.moveTo(100*cy + 43, 70*cx + 7);
+								ctx.lineTo(100*cy + 47, 70*cx + 33);
+								ctx.stroke();
+								ctx.strokeStyle = "black";																
+							}									
+						}
+						else //Draw the Coil
+						{
+							ctx.moveTo(100*cy + 10, 70*cx + 20);
+							ctx.lineTo(100*cy + 24, 70*cx + 20);	
+							ctx.stroke();								
+
+							ctx.beginPath();
+							ctx.arc(100*cy + 50, 70*cx + 20, 15, 1.5*Math.PI, 0.5*Math.PI);	
+							ctx.stroke();
+							ctx.beginPath();
+							ctx.arc(100*cy + 40, 70*cx + 20, 15, 0.5*Math.PI, 1.5*Math.PI);									
+							ctx.stroke();
+							if(showLinksArray.length > 0)	// Show where the coil is used	
+							{
+								ctx.font = "10px Arial";											
+								ctx.fillText("This rung has contacts in the following rungs, click to open:", 145 + 100*cy, 70*cx);								
+								for (let k = 0; k < showLinksArray.length; k++) 
+									ctx.fillText(showLinksArray[k], 145 + 100*cy, 10 + 10*k + 70*cx);								
+							}
+						}
+					}
+					if(ct.ltype == "HORIZONTAL_SHUNT")	
+					{
+						ctx.moveTo(100*cy + 10, 70*cx + 20);
+						ctx.lineTo(100*cy + 100, 70*cx + 20);
+					}
+					ctx.stroke();
+				}		
+				currentlyrendering = false;			
+		}		
+
+
+
+		function tryDrawEquation()
+		{
+			try
+			{
+				drawEquation(true);
+			}
+			catch(e)
+			{
+				// Ignore parse errors while the user is typing.
+				// Keep displaying the last valid ladder.
+			}
+		}
+
+		function makePartialEquationValid(text)
+		{
+			text = text.trim();
+
+			// If ASSIGN has been started but TO hasn't yet,
+			// assume "TO OUTPUT"
+			if (/^ASSIGN\b/i.test(text) && !/\bTO\b/i.test(text))
+			{
+				text += " TO OUTPUT";
+			}
+
+			// Count brackets
+			let opens = (text.match(/\(/g) || []).length;
+			let closes = (text.match(/\)/g) || []).length;
+
+			// Add missing closing brackets
+			while (closes < opens)
+			{
+				text += ")";
+				closes++;
+			}
+
+			// Remove extra closing brackets
+			while (closes > opens)
+			{
+				let pos = text.lastIndexOf(")");
+				if (pos < 0) break;
+
+				text = text.substring(0,pos) + text.substring(pos+1);
+				closes--;
+			}
+
+			// If expression ends with an operator,
+			// add a dummy operand.
+			text = text.replace(/([+*])\s*$/,"$1TEMP");
+
+			// Empty () becomes (TEMP)
+			text = text.replace(/\(\s*\)/g,"(TEMP)");
+
+			// (+ becomes (TEMP+
+			text = text.replace(/\(\s*([+*])/g,"(TEMP$1");
+
+			// +) becomes +TEMP)
+			text = text.replace(/([+*])\s*\)/g,"$1TEMP)");
+
+			return text;
+		}
+
+		const eqBox = document.getElementById("equationText");
+
+		console.log(eqBox);   // Should print the textarea element
+
+		eqBox.addEventListener("input", function () {
+			console.log("typing...");
+			tryDrawEquation();
+		});
+
+
+	</script>
+</body>
+</html>
