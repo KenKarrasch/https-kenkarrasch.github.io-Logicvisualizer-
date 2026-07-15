@@ -152,6 +152,24 @@
 		canvas.width = rightColumn.clientWidth;
 		canvas.height = window.innerHeight - 170;
 
+
+		function resizeCanvas() {
+			const dpr = window.devicePixelRatio || 1;
+
+			const w = rightColumn.clientWidth;
+			const h = window.innerHeight - 170;
+
+			canvas.style.width = w + "px";
+			canvas.style.height = h + "px";
+
+			canvas.width = Math.round(w * dpr);
+			canvas.height = Math.round(h * dpr);
+
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		}
+
+		resizeCanvas();
+
 		
 		var scale = 1;
     	var panX = 0;
@@ -173,9 +191,10 @@
 		var numberselected = 0;
 
 		window.addEventListener("resize", function() {
-				canvas.width = rightColumn.clientWidth;
-				canvas.height = window.innerHeight - 70;
-				document.getElementById('Rungchoose').size = canvas.height/18; 				
+				//anvas.width = rightColumn.clientWidth;
+				//canvas.height = window.innerHeight - 70;				
+				resizeCanvas();
+				//document.getElementById('Rungchoose').size = canvas.height/18; 				
 				drawrungs(); // call your draw function to update the canvas				
 				});
 
@@ -1003,148 +1022,154 @@
 			drawrung()
 		}
 
+		function p(v)
+		{
+			return Math.round(v)+0.5;
+		}		
 
 		function drawrung()
 		{
 
+			numberselected = -1;
+			currentlyrendering = true;
 
+			//ctx.lineWidth = 1;
+			//ctx.lineJoin = "miter";
+			//ctx.lineCap = "square";
+			ctx.lineCap = "butt";
 
+			// Clear canvas
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.clearRect(0, 0, canvas.width, canvas.height);
+			
+			// Set transformation matrix
+			ctx.setTransform(scale, 0, 0, scale, panX, panY);
 
+			let name = currentrung;				
+			ctx.lineWidth = 1;					
+			let renders = 0;
 
-				numberselected = -1;
-				currentlyrendering = true;
-				// Clear canvas
-				ctx.setTransform(1, 0, 0, 1, 0, 0);
-				ctx.clearRect(0, 0, canvas.width, canvas.height);
-				
-				// Set transformation matrix
-				ctx.setTransform(scale, 0, 0, scale, panX, panY);
+			ctx.font = "10px Arial";	
+			/*ctx.fillText("event.offsetX " + event.offsetX, 20, 40);
+			ctx.fillText("event.offsetY " + event.offsetY, 20, 60);
+			ctx.fillText("panX " + Number(panX).toFixed(2), 20, 80);
+			ctx.fillText("panY " + Number(panY).toFixed(2), 20, 100);
+			ctx.fillText("scale " + Number(scale).toFixed(2), 20, 120);
+			ctx.fillText("tx " + Number(tx).toFixed(2), 20, 140);
+			ctx.fillText("ty " + Number(ty).toFixed(2), 20, 160);
+			ctx.fillText("clrung " + target, 20, 180);
+			ctx.fillText("rungnumber " + rungnumber, 20, 200);*/
 
-				let name = currentrung;				
-				ctx.lineWidth = 1;					
-				let renders = 0;
+			let breadcrumbstring = "";
+			for (let i = 0; i < breadcrumbs.length; i++)  // Draw breadcrumb trail
+			{				
+				let currentb = "";
+				let next = "";
+				if(i != breadcrumbs.length-1)	next = " -> ";
+				if(i == bccurrent) currentb = "*";		
+				let crumb = currentb + rungnames[breadcrumbs[i]] + next;
+				if(ctx.measureText(crumb).width > 70.5)  // For large contact names make the font smaller
+					ctx.font = "8px Arial";	
+				else ctx.font = "10px Arial";
+				ctx.fillText(crumb, 120 + 100*i, 20);	
+			}
+			//ctx.fillText(breadcrumbstring, 20, 20);				
+			ctx.beginPath();
 
+			for (let j = 0; j < interlocking[rungnumber].length; j++)  
+			{		
+				renders += 1;	
 				ctx.font = "10px Arial";	
-				/*ctx.fillText("event.offsetX " + event.offsetX, 20, 40);
-				ctx.fillText("event.offsetY " + event.offsetY, 20, 60);
-				ctx.fillText("panX " + Number(panX).toFixed(2), 20, 80);
-				ctx.fillText("panY " + Number(panY).toFixed(2), 20, 100);
-				ctx.fillText("scale " + Number(scale).toFixed(2), 20, 120);
-				ctx.fillText("tx " + Number(tx).toFixed(2), 20, 140);
-				ctx.fillText("ty " + Number(ty).toFixed(2), 20, 160);
-				ctx.fillText("clrung " + target, 20, 180);
-				ctx.fillText("rungnumber " + rungnumber, 20, 200);*/
-
-				let breadcrumbstring = "";
-				for (let i = 0; i < breadcrumbs.length; i++)  // Draw breadcrumb trail
-				{				
-					let currentb = "";
-					let next = "";
-					if(i != breadcrumbs.length-1)	next = " -> ";
-					if(i == bccurrent) currentb = "*";		
-					let crumb = currentb + rungnames[breadcrumbs[i]] + next;
-					if(ctx.measureText(crumb).width > 70.5)  // For large contact names make the font smaller
-						ctx.font = "8px Arial";	
-					else ctx.font = "10px Arial";
-					ctx.fillText(crumb, 120 + 100*i, 20);	
-				}
-				//ctx.fillText(breadcrumbstring, 20, 20);				
-				ctx.beginPath();
-
-				for (let j = 0; j < interlocking[rungnumber].length; j++)  
-				{		
-					renders += 1;	
-					ctx.font = "10px Arial";	
-					let ct = interlocking[rungnumber][j];							
-					let cx = ct.x;
-					let cy = ct.y;
-					if(ct.name != "")  // For each contact draw a rectangle, Light green if the contact is a rung,
-										// Blue if it is an input, (green contacts can be clicked on to open them)
-					{
-						if(!rungnames.includes(ct.name))														
-							ctx.fillStyle = "#DDEFF4";													
-						else							
-							ctx.fillStyle = "#E0FAD3";																				
-						ctx.fillRect(30+100*cy,5+70*cx,30,30);
-						ctx.stroke();
-						ctx.fillStyle = "black";	
-					}
-					if(ctx.measureText(ct.name).width > 70.5)  // For large contact names make th font smaller
-						ctx.font = "8px Arial";
-					ctx.fillText(ct.name, 45 + 100*cy - (ctx.measureText(ct.name).width)/2, 70*cx);
-					if(ct.left)	// 
-					{
-						ctx.moveTo(100*cy + 0, 70*cx + 20);
-						ctx.lineTo(100*cy + 10, 70*cx + 20);
-					}
-					if(ct.bottom)	
-					{
-						ctx.moveTo(100*cy + 10, 70*cx + 20);
-						ctx.lineTo(100*cy + 10, 70*cx + 70);
-					}
-					if(ct.top)	
-					{
-						ctx.moveTo(100*cy + 10, 70*cx + 0);
-						ctx.lineTo(100*cy + 10, 70*cx + 20);
-					}
-					if(ct.name != "")
-					{
-						if(ct.ltype != "COIL")	// Draw Contact (not the coil)
-						{
-							ctx.moveTo(100*cy + 10, 70*cx + 20);
-							ctx.lineTo(100*cy + 40, 70*cx + 20);
-
-							ctx.moveTo(100*cy + 37, 70*cx + 7);
-							ctx.lineTo(100*cy + 40, 70*cx + 7);
-							ctx.lineTo(100*cy + 40, 70*cx + 33);
-							ctx.lineTo(100*cy + 37, 70*cx + 33);
-
-							ctx.moveTo(100*cy + 53, 70*cx + 7);									
-							ctx.lineTo(100*cy + 50, 70*cx + 7);
-							ctx.lineTo(100*cy + 50, 70*cx + 33);
-							ctx.lineTo(100*cy + 53, 70*cx + 33);
-							
-							ctx.moveTo(100*cy + 50, 70*cx + 20);
-							ctx.lineTo(100*cy + 100, 70*cx + 20);
-
-							if(ct.ltype == "NORMALLY_CLOSED") // Draw the Back contact
-							{	
-								ctx.strokeStyle = "red";	
-								ctx.moveTo(100*cy + 43, 70*cx + 7);
-								ctx.lineTo(100*cy + 47, 70*cx + 33);
-								ctx.stroke();
-								ctx.strokeStyle = "black";																
-							}									
-						}
-						else //Draw the Coil
-						{
-							ctx.moveTo(100*cy + 10, 70*cx + 20);
-							ctx.lineTo(100*cy + 24, 70*cx + 20);	
-							ctx.stroke();								
-
-							ctx.beginPath();
-							ctx.arc(100*cy + 50, 70*cx + 20, 15, 1.5*Math.PI, 0.5*Math.PI);	
-							ctx.stroke();
-							ctx.beginPath();
-							ctx.arc(100*cy + 40, 70*cx + 20, 15, 0.5*Math.PI, 1.5*Math.PI);									
-							ctx.stroke();
-							if(showLinksArray.length > 0)	// Show where the coil is used	
-							{
-								ctx.font = "10px Arial";											
-								ctx.fillText("This rung has contacts in the following rungs, click to open:", 145 + 100*cy, 70*cx);								
-								for (let k = 0; k < showLinksArray.length; k++) 
-									ctx.fillText(showLinksArray[k], 145 + 100*cy, 10 + 10*k + 70*cx);								
-							}
-						}
-					}
-					if(ct.ltype == "HORIZONTAL_SHUNT")	
-					{
-						ctx.moveTo(100*cy + 10, 70*cx + 20);
-						ctx.lineTo(100*cy + 100, 70*cx + 20);
-					}
+				let ct = interlocking[rungnumber][j];							
+				let cx = ct.x;
+				let cy = ct.y;
+				if(ct.name != "")  // For each contact draw a rectangle, Light green if the contact is a rung,
+									// Blue if it is an input, (green contacts can be clicked on to open them)
+				{
+					if(!rungnames.includes(ct.name))														
+						ctx.fillStyle = "#DDEFF4";													
+					else							
+						ctx.fillStyle = "#E0FAD3";																				
+					ctx.fillRect(30+100*cy,5+70*cx,30,30);
 					ctx.stroke();
-				}		
-				currentlyrendering = false;			
+					ctx.fillStyle = "black";	
+				}
+				if(ctx.measureText(ct.name).width > 70.5)  // For large contact names make th font smaller
+					ctx.font = "8px Arial";
+				ctx.fillText(ct.name, 45 + 100*cy - (ctx.measureText(ct.name).width)/2, 70*cx);
+				if(ct.left)	// 
+				{
+					ctx.moveTo(p(100*cy + 0),p(70*cx + 20));
+					ctx.lineTo(p(100*cy + 10),p(70*cx + 20));
+				}
+				if(ct.bottom)	
+				{
+					ctx.moveTo(p(100*cy + 10),p(70*cx + 20));
+					ctx.lineTo(p(100*cy + 10),p(70*cx + 70));
+				}
+				if(ct.top)	
+				{
+					ctx.moveTo(p(100*cy + 10),p(70*cx + 0));
+					ctx.lineTo(p(100*cy + 10),p(70*cx + 20));
+				}
+				if(ct.name != "")
+				{
+					if(ct.ltype != "COIL")	// Draw Contact (not the coil)
+					{
+						ctx.moveTo(p(100*cy + 10),p(70*cx + 20));
+						ctx.lineTo(p(100*cy + 40),p(70*cx + 20));
+
+						ctx.moveTo(p(100*cy + 37),p(70*cx + 7));
+						ctx.lineTo(p(100*cy + 40),p(70*cx + 7));
+						ctx.lineTo(p(100*cy + 40),p(70*cx + 33));
+						ctx.lineTo(p(100*cy + 37),p(70*cx + 33));
+
+						ctx.moveTo(p(100*cy + 53),p(70*cx + 7));									
+						ctx.lineTo(p(100*cy + 50),p(70*cx + 7));
+						ctx.lineTo(p(100*cy + 50),p(70*cx + 33));
+						ctx.lineTo(p(100*cy + 53),p(70*cx + 33));
+						
+						ctx.moveTo(p(100*cy + 50),p(70*cx + 20));
+						ctx.lineTo(p(100*cy + 100),p(70*cx + 20));
+
+						if(ct.ltype == "NORMALLY_CLOSED") // Draw the Back contact
+						{	
+							ctx.strokeStyle = "red";	
+							ctx.moveTo(p(100*cy + 47),p(70*cx + 7));
+							ctx.lineTo(p(100*cy + 43),p(70*cx + 33));
+							ctx.stroke();
+							ctx.strokeStyle = "black";																
+						}									
+					}
+					else //Draw the Coil
+					{
+						ctx.moveTo(p(100*cy + 10),p(70*cx + 20));
+						ctx.lineTo(p(100*cy + 24),p(70*cx + 20));	
+						ctx.stroke();								
+
+						ctx.beginPath();
+						ctx.arc(p(100*cy + 50), p(70*cx + 20), 15, 1.5*Math.PI, 0.5*Math.PI);	
+						ctx.stroke();
+						ctx.beginPath();
+						ctx.arc(p(100*cy + 40), p(70*cx + 20), 15, 0.5*Math.PI, 1.5*Math.PI);									
+						ctx.stroke();
+						if(showLinksArray.length > 0)	// Show where the coil is used	
+						{
+							ctx.font = "10px Arial";											
+							ctx.fillText("This rung has contacts in the following rungs, click to open:", 145 + 100*cy, 70*cx);								
+							for (let k = 0; k < showLinksArray.length; k++) 
+								ctx.fillText(showLinksArray[k], 145 + 100*cy, 10 + 10*k + 70*cx);								
+						}
+					}
+				}
+				if(ct.ltype == "HORIZONTAL_SHUNT")	
+				{
+					ctx.moveTo(p(100*cy + 10),p(70*cx + 20));
+					ctx.lineTo(p(100*cy + 100),p(70*cx + 20));
+				}
+				ctx.stroke();
+			}		
+			currentlyrendering = false;			
 		}		
 
 
